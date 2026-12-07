@@ -130,11 +130,38 @@ function snapshotIntoVault(snapshot: Awaited<ReturnType<typeof window.carbon.vau
   });
 }
 
+/**
+ * Picks up edits made by other programs so open, clean tabs don't go stale.
+ * Dirty tabs keep their draft; the save-conflict prompt protects them.
+ */
+async function reloadCleanTabs(): Promise<void> {
+  const state = getState();
+  for (const tab of state.tabs) {
+    if (isDirty(tab)) continue;
+    const onDisk = state.notes.find((note) => note.path === tab.path);
+    if (!onDisk) continue; // not (or no longer) a markdown note — leave the tab alone
+    if (tab.mtime !== undefined && Math.abs(onDisk.mtime - tab.mtime) <= 1) continue;
+    try {
+      const doc = await window.carbon.vault.read(tab.path);
+      setState((current) => ({
+        tabs: current.tabs.map((entry) =>
+          entry.path === tab.path && !isDirty(entry)
+            ? { ...entry, content: doc.content, savedContent: doc.content, mtime: doc.mtime }
+            : entry,
+        ),
+      }));
+    } catch {
+      // Unreadable right now; leave the tab alone.
+    }
+  }
+}
+
 export async function refreshVault(): Promise<void> {
   if (!getState().vault) return;
   try {
     const snapshot = await window.carbon.vault.snapshot();
     snapshotIntoVault(snapshot);
+    await reloadCleanTabs();
   } catch (error) {
     setStatus(`Refresh failed: ${friendlyError(error, 'The vault')}`);
   }

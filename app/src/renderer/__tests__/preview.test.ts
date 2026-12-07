@@ -115,6 +115,26 @@ describe('renderNote — embeds', () => {
   });
 });
 
+describe('renderNote — literals and tasks', () => {
+  it('leaves wiki links inside inline code and fenced code untouched', () => {
+    const { html } = renderNote('`[[Not A Link]]` and\n\n```\n[[Also Not A Link]]\n```', baseOptions());
+    expect(html).not.toContain('data-target="Not A Link"');
+    expect(html).not.toContain('data-target="Also Not A Link"');
+  });
+
+  it('leaves tags inside code untouched', () => {
+    const { html } = renderNote('`#nottag`', baseOptions());
+    expect(html).not.toContain('data-tag="nottag"');
+  });
+
+  it('renders GFM task lists as disabled checkboxes', () => {
+    const { html } = renderNote('- [x] done\n- [ ] open', baseOptions());
+    expect(html).toContain('type="checkbox"');
+    expect(html).toContain('disabled');
+    expect(html).toContain('checked');
+  });
+});
+
 describe('renderNote — footnotes', () => {
   it('renders footnote references and the footnotes section', () => {
     const { html } = renderNote('A claim[^1].\n\n[^1]: The evidence.', baseOptions());

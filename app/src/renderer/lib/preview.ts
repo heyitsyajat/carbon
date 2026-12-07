@@ -352,7 +352,7 @@ function applyWikiLinks(container: HTMLElement, options: RenderNoteOptions): voi
   const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT);
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     const text = node.textContent ?? '';
-    if ((text.includes('[[') || text.includes('![[')) && !(node.parentElement?.closest('.embed-card, .math-block, .katex'))) {
+    if ((text.includes('[[') || text.includes('![[')) && !(node.parentElement?.closest('.embed-card, .math-block, .katex, code, pre'))) {
       targets.push({ node: node as Text });
     }
   }

@@ -85,6 +85,7 @@ Carbon reads and writes plain Markdown vaults and is designed to round-trip clea
 | Block IDs — `^blockid` anchors and `[[Note#^blockid]]` links | ✅ |
 | Version history per note (last 30, in `.carbon/history`, restored non-destructively) | ✅ |
 | Save-conflict protection — never silently overwrites a note another program changed | ✅ |
+| External edits picked up automatically — clean open tabs reload from disk; drafts are never clobbered | ✅ |
 | Atomic file writes (temp file + rename) and serialized settings writes | ✅ |
 | Recent-vault switching from the title bar | ✅ |
 | Paste/drop attachments into the editor — saved under `Attachments/`, embedded as `![[…]]` | ✅ |
