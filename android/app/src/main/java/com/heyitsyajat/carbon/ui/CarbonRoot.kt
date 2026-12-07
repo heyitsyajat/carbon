@@ -476,7 +476,7 @@ private fun ModeTab(label: String, selected: Boolean, onClick: () -> Unit) {
         text = label,
         modifier = Modifier
             .clickable(onClick = onClick)
-            .background(if (selected) colors.primary.copy(alpha = 0.1f) else androidx.compose.ui.graphics.Color.Transparent, MaterialTheme.shapes.small)
+            .background(if (selected) colors.primary.copy(alpha = 0.14f) else androidx.compose.ui.graphics.Color.Transparent, MaterialTheme.shapes.small)
             .padding(horizontal = 9.dp, vertical = 4.dp),
         style = MaterialTheme.typography.labelSmall,
         color = if (selected) colors.primary else colors.onSurfaceVariant,

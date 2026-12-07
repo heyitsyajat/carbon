@@ -68,6 +68,8 @@ export function RightPanel() {
             aria-selected={tab === entry.id}
             className={`right-tab${tab === entry.id ? ' is-active' : ''}`}
             onClick={() => setTab(entry.id)}
+            aria-label={entry.label}
+            title={entry.label}
           >
             <Icon name={entry.icon} size={14} />
             <span>{entry.label}</span>
