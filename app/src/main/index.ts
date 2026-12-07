@@ -31,6 +31,7 @@ import { installMenu } from './menu';
 import { SecretStore } from './secrets';
 import { SettingsStore, clampWindowState } from './settings';
 import { HistoryService } from './history';
+import { saveAttachment } from './attachments';
 import { VaultService } from './vault';
 
 const devServerUrl = process.env.VITE_DEV_SERVER_URL;
@@ -460,6 +461,11 @@ function registerIpc(): void {
       console.warn('[vault] synchronous flush failed:', error);
       event.returnValue = false;
     }
+  });
+
+  handle(IPC.vaultSaveAttachment, async (_event, name: string, base64: string) => {
+    if (typeof base64 !== 'string') throw new Error('The attachment was invalid.');
+    return saveAttachment(requireVault().root, typeof name === 'string' ? name : undefined, base64);
   });
 
   handle(IPC.vaultImport, async () => {

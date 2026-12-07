@@ -31,6 +31,8 @@ export interface CreateEditorOptions {
   onSave: () => void;
   /** Note/tag sources for `[[`, `#` and callout completion. */
   completions?: CompletionSources;
+  /** Called with files pasted or dropped into the editor (save them, then insert links). */
+  onPasteFiles?: (files: File[]) => void;
 }
 
 export interface EditorController extends EditorHandle {
@@ -171,6 +173,26 @@ export function createEditor(options: CreateEditorOptions): EditorController {
       ]),
       markdown(),
       ...(options.completions ? [vaultAutocompletion(options.completions)] : []),
+      ...(options.onPasteFiles
+        ? [
+            EditorView.domEventHandlers({
+              paste(event) {
+                const files = [...(event.clipboardData?.files ?? [])];
+                if (files.length === 0) return false;
+                event.preventDefault();
+                options.onPasteFiles?.(files);
+                return true;
+              },
+              drop(event) {
+                const files = [...(event.dataTransfer?.files ?? [])];
+                if (files.length === 0) return false;
+                event.preventDefault();
+                options.onPasteFiles?.(files);
+                return true;
+              },
+            }),
+          ]
+        : []),
       EditorView.lineWrapping,
       placeholder('Start writing… Markdown and [[wiki links]] are supported.'),
       themeCompartment.of([baseTheme(options.dark), syntaxHighlighting(markdownHighlight)]),

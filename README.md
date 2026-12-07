@@ -87,6 +87,7 @@ Carbon reads and writes plain Markdown vaults and is designed to round-trip clea
 | Save-conflict protection — never silently overwrites a note another program changed | ✅ |
 | Atomic file writes (temp file + rename) and serialized settings writes | ✅ |
 | Recent-vault switching from the title bar | ✅ |
+| Paste/drop attachments into the editor — saved under `Attachments/`, embedded as `![[…]]` | ✅ |
 
 Deliberately **not** implemented yet (stubs or nothing — no pretense):
 

@@ -84,6 +84,10 @@ export function HelpDialog() {
             <li>
               <strong>Mermaid</strong> — a <code>mermaid</code> code fence renders as a diagram in the preview.
             </li>
+            <li>
+              <strong>Attachments</strong> — paste an image (or drop a file) into the editor; it is saved under{' '}
+              <code>Attachments/</code> in the vault and embedded as <code>![[Attachments/name.png]]</code>.
+            </li>
           </ul>
         </section>
 

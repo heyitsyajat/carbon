@@ -54,6 +54,7 @@ export const IPC = {
   historyRestore: 'history:restore',
   vaultLinks: 'vault:links',
   vaultImport: 'vault:import',
+  vaultSaveAttachment: 'vault:save-attachment',
   vaultChanged: 'vault:changed',
 
   exportNote: 'note:export',
@@ -108,6 +109,11 @@ export interface ImportResult {
   imported: number;
 }
 
+export interface AttachmentResult {
+  /** Vault-relative path, e.g. `Attachments/shot.png`. */
+  path: string;
+}
+
 export interface ExportRequest {
   format: ExportFormat;
   title: string;
@@ -157,6 +163,8 @@ export interface CarbonApi {
     search(options: SearchOptions): Promise<SearchHit[]>;
     links(): Promise<LinkGraph>;
     importMarkdown(): Promise<ImportResult | null>;
+    /** Saves an attachment (base64) pasted or dropped into the editor. */
+    saveAttachment(name: string | undefined, base64: string): Promise<AttachmentResult>;
     onChanged(cb: () => void): () => void;
   };
 

@@ -5,10 +5,13 @@ import {
   saveTab,
   setStatus,
   toggleFocusMode,
+  toast,
+  toastError,
   updateNoteContent,
 } from '../state/actions';
 import { createEditor, type EditorController } from '../lib/editor';
 import { registerEditor } from '../lib/editor-bridge';
+import { savePastedFiles } from '../lib/pasted-files';
 import { PreviewPane } from './PreviewPane';
 import { Icon } from './Icons';
 
@@ -53,6 +56,21 @@ export function EditorPane({ tab }: { tab: Tab }) {
       completions: {
         notes: () => completionSources.current.notes,
         tags: () => completionSources.current.tags,
+      },
+      onPasteFiles: (files) => {
+        void (async () => {
+          const { links, skipped } = await savePastedFiles(files, (name, base64) =>
+            window.carbon.vault.saveAttachment(name, base64),
+          );
+          if (links.length > 0) controllerRef.current?.insert(links.join('\n'));
+          if (skipped.length > 0) {
+            toast(`Could not attach: ${skipped.join(', ')}`, 'error');
+          } else if (links.length === 1) {
+            setStatus('Attachment added');
+          } else if (links.length > 1) {
+            setStatus(`${links.length} attachments added`);
+          }
+        })().catch((error) => toastError(error, 'That attachment'));
       },
     });
     controllerRef.current = controller;

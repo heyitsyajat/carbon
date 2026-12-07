@@ -60,6 +60,8 @@ const api: CarbonApi = {
     search: (options) => ipcRenderer.invoke(IPC.vaultSearch, options),
     links: () => ipcRenderer.invoke(IPC.vaultLinks),
     importMarkdown: () => ipcRenderer.invoke(IPC.vaultImport),
+    saveAttachment: (name: string | undefined, base64: string) =>
+      ipcRenderer.invoke(IPC.vaultSaveAttachment, name, base64),
     onChanged: (cb: () => void) => subscribe<void>(IPC.vaultChanged, () => cb()),
   },
 
