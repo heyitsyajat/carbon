@@ -27,10 +27,10 @@
 
 :root {
   /* Type */
-  --font-ui: 'Inter', 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+  --font-ui: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', 'Segoe UI Variable Text', system-ui, sans-serif;
   --font-display: 'Newsreader', 'Iowan Old Style', 'Palatino Linotype', Georgia, serif;
   --font-editor: 'Newsreader', 'Iowan Old Style', 'Palatino Linotype', Georgia, serif;
-  --font-mono: 'Cascadia Code', 'Cascadia Mono', ui-monospace, Consolas, monospace;
+  --font-mono: ui-monospace, 'SF Mono', 'Cascadia Code', Menlo, Consolas, monospace;
 
   --text-xs: 11px;
   --text-sm: 12px;
@@ -61,11 +61,11 @@
   --space-12: 56px;
 
   /* Radii */
-  --radius-xs: 3px;
-  --radius-sm: 5px;
-  --radius-md: 7px;
-  --radius-lg: 10px;
-  --radius-xl: 14px;
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 9px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
   --radius-pill: 999px;
 
   /* Motion — subtle, no bounce */
@@ -74,16 +74,17 @@
   --motion-slow: 180ms ease-out;
 
   /* Layout */
-  --titlebar-height: 38px;
+  --titlebar-height: 40px;
   --tabbar-height: 36px;
-  --statusbar-height: 26px;
+  --statusbar-height: 28px;
   --ribbon-width: 44px;
   --editor-font-size: 17px;
   --content-max: 780px;
 
   --shadow-none: none;
-  --shadow-popover: 0 12px 32px -12px rgba(58, 20, 30, 0.28), 0 1px 2px rgba(58, 20, 30, 0.08);
-  --shadow-dialog: 0 24px 60px -20px rgba(40, 12, 20, 0.4);
+  --shadow-popover: 0 14px 40px -10px rgba(15, 15, 20, 0.3), 0 2px 8px rgba(15, 15, 20, 0.12);
+  --shadow-dialog: 0 34px 84px -14px rgba(8, 8, 12, 0.5), 0 4px 16px rgba(8, 8, 12, 0.18);
+  --focus-ring: 0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent);
 }
 
 :root[data-line-width='narrow'] {
@@ -102,23 +103,23 @@
 :root[data-theme='light'] {
   color-scheme: light;
 
-  --surface-canvas: #fdf7f3;
-  --surface-raised: #fffdfb;
-  --surface-panel: #fbf0e9;
-  --surface-chrome: #f8ebe2;
-  --surface-sunken: #f6e7dd;
-  --surface-hover: #f7e3d7;
-  --surface-selected: #f5d9ca;
+  --surface-canvas: #f5f5f7;
+  --surface-raised: #ffffff;
+  --surface-panel: #ececef;
+  --surface-chrome: #efeff1;
+  --surface-sunken: #e9e9ec;
+  --surface-hover: #e2e2e7;
+  --surface-selected: color-mix(in srgb, var(--accent) 14%, var(--surface-raised));
 
-  --ink: #2a151a;
-  --ink-soft: #63424a;
-  --ink-muted: #8a6a70;
-  --ink-faint: #a98c8f;
-  --ink-inverse: #fff7f3;
+  --ink: #1d1d1f;
+  --ink-soft: #3d3d42;
+  --ink-muted: #6e6e73;
+  --ink-faint: #8e8e93;
+  --ink-inverse: #ffffff;
 
-  --line: #ecd9cd;
-  --line-strong: #e2c8ba;
-  --line-faint: #f2e4da;
+  --line: #d8d8dd;
+  --line-strong: #c5c5cb;
+  --line-faint: #e4e4e9;
 
   --accent: #7a1f33;
   --accent-hover: #681829;
@@ -136,9 +137,9 @@
   --danger: #9a2430;
   --danger-soft: #fbe4e4;
 
-  --overlay: rgba(42, 21, 26, 0.32);
-  --code-bg: #f6ece4;
-  --selection: rgba(122, 31, 51, 0.14);
+  --overlay: rgba(0, 0, 0, 0.3);
+  --code-bg: #eeeef1;
+  --selection: color-mix(in srgb, var(--accent) 18%, transparent);
   --candle: #7a1f33;
 }
 
@@ -147,23 +148,23 @@
 :root[data-theme='dark'] {
   color-scheme: dark;
 
-  --surface-canvas: #1b0f14;
-  --surface-raised: #241419;
-  --surface-panel: #1e1117;
-  --surface-chrome: #180d12;
-  --surface-sunken: #231318;
-  --surface-hover: #2b1720;
-  --surface-selected: #3a1d28;
+  --surface-canvas: #1e1e20;
+  --surface-raised: #2c2c2e;
+  --surface-panel: #232325;
+  --surface-chrome: #242427;
+  --surface-sunken: #262629;
+  --surface-hover: #2f2f32;
+  --surface-selected: color-mix(in srgb, var(--accent) 24%, var(--surface-sunken));
 
-  --ink: #f6eae4;
-  --ink-soft: #d7bcbf;
-  --ink-muted: #ab8b90;
-  --ink-faint: #8a6b72;
-  --ink-inverse: #1b0f14;
+  --ink: #f5f5f7;
+  --ink-soft: #d1d1d6;
+  --ink-muted: #98989d;
+  --ink-faint: #6e6e73;
+  --ink-inverse: #1d1d1f;
 
-  --line: #33202a;
-  --line-strong: #432a35;
-  --line-faint: #281820;
+  --line: #38383d;
+  --line-strong: #4a4a50;
+  --line-faint: #2d2d30;
 
   --accent: #e9a08d;
   --accent-hover: #f2b6a3;
@@ -181,8 +182,8 @@
   --danger: #f08a8a;
   --danger-soft: #341a1d;
 
-  --overlay: rgba(10, 5, 7, 0.6);
-  --code-bg: #26161c;
-  --selection: rgba(244, 165, 138, 0.22);
+  --overlay: rgba(0, 0, 0, 0.55);
+  --code-bg: #26262a;
+  --selection: color-mix(in srgb, var(--accent) 26%, transparent);
   --candle: #f4a58a;
 }

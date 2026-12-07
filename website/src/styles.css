@@ -15,18 +15,18 @@
 }
 
 :root {
-  --font-ui: 'Inter', 'Segoe UI', system-ui, sans-serif;
+  --font-ui: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', 'Segoe UI', system-ui, sans-serif;
   --font-display: 'Newsreader', 'Iowan Old Style', 'Palatino Linotype', Georgia, serif;
 
-  --canvas: #fdf7f3;
-  --panel: #fbf0e9;
-  --raised: #fffdfb;
-  --ink: #2a151a;
-  --ink-soft: #63424a;
-  --ink-muted: #8a6a70;
-  --ink-faint: #a98c8f;
-  --line: #ecd9cd;
-  --line-strong: #e2c8ba;
+  --canvas: #f5f5f7;
+  --panel: #ececef;
+  --raised: #ffffff;
+  --ink: #1d1d1f;
+  --ink-soft: #3d3d42;
+  --ink-muted: #6e6e73;
+  --ink-faint: #8e8e93;
+  --line: #d8d8dd;
+  --line-strong: #c5c5cb;
 
   --accent: #7a1f33;
   --accent-hover: #681829;
@@ -35,10 +35,10 @@
   --peach: #f4a58a;
   --peach-soft: #fdeee5;
 
-  --dark: #1b0f14;
-  --dark-panel: #241419;
-  --cream: #f6eae4;
-  --cream-soft: #d7bcbf;
+  --dark: #1e1e20;
+  --dark-panel: #2c2c2e;
+  --cream: #f5f5f7;
+  --cream-soft: #d1d1d6;
 
   --max: 1160px;
   --radius: 10px;

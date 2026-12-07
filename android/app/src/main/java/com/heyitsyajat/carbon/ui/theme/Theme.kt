@@ -2,7 +2,10 @@ package com.heyitsyajat.carbon.ui.theme
 
 import android.app.Activity
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -13,25 +16,27 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 
 object CarbonPalette {
-    val Canvas = Color(0xFFFDF7F3)
-    val Raised = Color(0xFFFFFDFB)
-    val Panel = Color(0xFFFBF0E9)
-    val Chrome = Color(0xFFF8EBE2)
-    val Sunken = Color(0xFFF6E7DD)
-    val Hover = Color(0xFFF7E3D7)
-    val Selected = Color(0xFFF5D9CA)
+    // macOS graphite-inspired neutrals; the burgundy stays as the accent.
+    val Canvas = Color(0xFFF5F5F7)
+    val Raised = Color(0xFFFFFFFF)
+    val Panel = Color(0xFFECECEF)
+    val Chrome = Color(0xFFEFEFF1)
+    val Sunken = Color(0xFFE9E9EC)
+    val Hover = Color(0xFFE2E2E7)
+    val Selected = Color(0xFFE7DDE1)
 
-    val Ink = Color(0xFF2A151A)
-    val InkSoft = Color(0xFF63424A)
-    val InkMuted = Color(0xFF8A6A70)
-    val InkFaint = Color(0xFFA98C8F)
+    val Ink = Color(0xFF1D1D1F)
+    val InkSoft = Color(0xFF3D3D42)
+    val InkMuted = Color(0xFF6E6E73)
+    val InkFaint = Color(0xFF8E8E93)
 
-    val Line = Color(0xFFECD9CD)
-    val LineStrong = Color(0xFFE2C8BA)
+    val Line = Color(0xFFD8D8DD)
+    val LineStrong = Color(0xFFC5C5CB)
 
     val Accent = Color(0xFF7A1F33)
     val AccentHover = Color(0xFF681829)
@@ -43,22 +48,22 @@ object CarbonPalette {
     val Danger = Color(0xFF9A2430)
     val Warning = Color(0xFF8A5A12)
 
-    val DarkCanvas = Color(0xFF1B0F14)
-    val DarkRaised = Color(0xFF241419)
-    val DarkPanel = Color(0xFF1E1117)
-    val DarkChrome = Color(0xFF180D12)
-    val DarkSunken = Color(0xFF231318)
-    val DarkHover = Color(0xFF2B1720)
-    val DarkSelected = Color(0xFF3A1D28)
+    val DarkCanvas = Color(0xFF1E1E20)
+    val DarkRaised = Color(0xFF2C2C2E)
+    val DarkPanel = Color(0xFF232325)
+    val DarkChrome = Color(0xFF242427)
+    val DarkSunken = Color(0xFF262629)
+    val DarkHover = Color(0xFF2F2F32)
+    val DarkSelected = Color(0xFF3A2530)
 
-    val DarkInk = Color(0xFFF6EAE4)
-    val DarkInkSoft = Color(0xFFD7BCBF)
-    val DarkInkMuted = Color(0xFFAB8B90)
-    val DarkInkFaint = Color(0xFF8A6B72)
-    val DarkLine = Color(0xFF33202A)
-    val DarkLineStrong = Color(0xFF432A35)
+    val DarkInk = Color(0xFFF5F5F7)
+    val DarkInkSoft = Color(0xFFD1D1D6)
+    val DarkInkMuted = Color(0xFF98989D)
+    val DarkInkFaint = Color(0xFF6E6E73)
+    val DarkLine = Color(0xFF38383D)
+    val DarkLineStrong = Color(0xFF4A4A50)
     val DarkAccent = Color(0xFFE9A08D)
-    val DarkAccentSoft = Color(0xFF391D25)
+    val DarkAccentSoft = Color(0xFF3A2530)
 }
 
 private val LightScheme = lightColorScheme(
@@ -113,6 +118,15 @@ private val DarkScheme = darkColorScheme(
     surfaceContainerHighest = CarbonPalette.DarkSunken,
 )
 
+// Continuous macOS-style corners; Material 3 buttons derive from shapes.small.
+private val CarbonShapes = Shapes(
+    extraSmall = RoundedCornerShape(4.dp),
+    small = RoundedCornerShape(8.dp),
+    medium = RoundedCornerShape(12.dp),
+    large = RoundedCornerShape(16.dp),
+    extraLarge = RoundedCornerShape(22.dp),
+)
+
 private val CarbonTypography = Typography(
     displayLarge = TextStyle(fontFamily = FontFamily.Serif, fontSize = 40.sp, lineHeight = 46.sp, fontWeight = FontWeight.Medium),
     headlineLarge = TextStyle(fontFamily = FontFamily.Serif, fontSize = 30.sp, lineHeight = 36.sp, fontWeight = FontWeight.Medium),
@@ -149,5 +163,10 @@ fun CarbonTheme(
             }
         }
     }
-    MaterialTheme(colorScheme = if (dark) DarkScheme else LightScheme, typography = CarbonTypography, content = content)
+    MaterialTheme(
+        colorScheme = if (dark) DarkScheme else LightScheme,
+        typography = CarbonTypography,
+        shapes = CarbonShapes,
+        content = content,
+    )
 }

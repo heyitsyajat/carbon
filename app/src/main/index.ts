@@ -57,9 +57,9 @@ const secretStore = new SecretStore(path.join(userDataDir, 'secrets.json'));
 
 const aiService = new AIService(() => settingsStore.current, secretStore, () => mainWindow);
 
-const WINDOW_COLORS: Record<ResolvedTheme, { background: string; symbol: string }> = {
-  light: { background: '#fbefe8', symbol: '#3b2026' },
-  dark: { background: '#1b0f14', symbol: '#f6eae4' },
+const WINDOW_COLORS: Record<ResolvedTheme, { background: string }> = {
+  light: { background: '#f5f5f7' },
+  dark: { background: '#1e1e20' },
 };
 
 function effectiveTheme(mode: ThemeMode): ResolvedTheme {
@@ -69,13 +69,7 @@ function effectiveTheme(mode: ThemeMode): ResolvedTheme {
 
 function applyWindowTheme(theme: ResolvedTheme): void {
   if (!mainWindow || mainWindow.isDestroyed()) return;
-  const colors = WINDOW_COLORS[theme];
-  mainWindow.setBackgroundColor(colors.background);
-  try {
-    mainWindow.setTitleBarOverlay({ color: colors.background, symbolColor: colors.symbol, height: 38 });
-  } catch {
-    // Older Electron builds may not support updating the overlay; ignore.
-  }
+  mainWindow.setBackgroundColor(WINDOW_COLORS[theme].background);
 }
 
 function savedBounds(): { x?: number; y?: number; width: number; height: number } {
@@ -134,7 +128,6 @@ function createWindow(): void {
     backgroundColor: colors.background,
     title: 'Carbon',
     titleBarStyle: 'hidden',
-    titleBarOverlay: { color: colors.background, symbolColor: colors.symbol, height: 38 },
     autoHideMenuBar: true,
     icon: path.join(__dirname, '../../build/icon.png'),
     webPreferences: {
@@ -285,6 +278,20 @@ function registerIpc(): void {
   handle(IPC.appShowItemInFolder, (_event, target: string) => {
     const service = requireVault();
     shell.showItemInFolder(resolveWithinRoot(service.root, target));
+  });
+
+  handle(IPC.windowMinimize, () => {
+    mainWindow?.minimize();
+  });
+
+  handle(IPC.windowToggleMaximize, () => {
+    if (!mainWindow) return;
+    if (mainWindow.isMaximized()) mainWindow.unmaximize();
+    else mainWindow.maximize();
+  });
+
+  handle(IPC.windowClose, () => {
+    mainWindow?.close();
   });
 
   handle(IPC.themeSet, (_event, theme: ResolvedTheme) => {

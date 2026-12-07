@@ -60,8 +60,8 @@ export function noteToHtmlDocument(options: {
     margin: 0 auto;
     padding: 56px 28px 96px;
     max-width: 720px;
-    background: #fdf7f3;
-    color: #2a151a;
+    background: #ffffff;
+    color: #1d1d1f;
     font-family: 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
     font-size: 17px;
     line-height: 1.72;

@@ -78,6 +78,49 @@ const MENUS: MenuDefinition[] = [
   },
 ];
 
+/** macOS-style traffic lights (frameless window): close, minimize, zoom. */
+function TrafficLights() {
+  const controls = window.carbon?.windowControls;
+  if (!controls) return null;
+  return (
+    <div className="traffic-lights" aria-label="Window controls">
+      <button
+        type="button"
+        className="traffic-light traffic-close"
+        aria-label="Close window"
+        data-tooltip="Close"
+        onClick={() => void controls.close()}
+      >
+        <svg viewBox="0 0 8 8" aria-hidden="true">
+          <path d="M1.7 1.7 6.3 6.3 M6.3 1.7 1.7 6.3" />
+        </svg>
+      </button>
+      <button
+        type="button"
+        className="traffic-light traffic-minimize"
+        aria-label="Minimize window"
+        data-tooltip="Minimize"
+        onClick={() => void controls.minimize()}
+      >
+        <svg viewBox="0 0 8 8" aria-hidden="true">
+          <path d="M1.4 4h5.2" />
+        </svg>
+      </button>
+      <button
+        type="button"
+        className="traffic-light traffic-maximize"
+        aria-label="Zoom window"
+        data-tooltip="Zoom"
+        onClick={() => void controls.toggleMaximize()}
+      >
+        <svg viewBox="0 0 8 8" aria-hidden="true">
+          <path d="M4 1.2v5.6 M1.2 4h5.6" />
+        </svg>
+      </button>
+    </div>
+  );
+}
+
 /** Recent-vaults dropdown shown next to the current note/vault name. */
 function VaultSwitcher({ bare = false }: { bare?: boolean }) {
   const vault = useApp((state) => state.vault);
@@ -203,6 +246,7 @@ export function TitleBar() {
 
   return (
     <header className="titlebar" ref={containerRef}>
+      <TrafficLights />
       <div className="titlebar-menus" role="menubar" aria-label="Application menu">
         {MENUS.map((menu) => (
           <div className="titlebar-menu" key={menu.label}>

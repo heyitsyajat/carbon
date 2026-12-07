@@ -25,6 +25,9 @@ export const IPC = {
   appInfo: 'app:info',
   appOpenExternal: 'app:open-external',
   appShowItemInFolder: 'app:show-item-in-folder',
+  windowMinimize: 'window:minimize',
+  windowToggleMaximize: 'window:toggle-maximize',
+  windowClose: 'window:close',
 
   themeSet: 'theme:set',
   themeChanged: 'theme:changed',
@@ -198,6 +201,13 @@ export interface CarbonApi {
 
   openExternal(url: string): Promise<void>;
   showItemInFolder(path: string): Promise<void>;
+
+  /** Frameless window controls used by the title bar's traffic lights. */
+  windowControls: {
+    minimize(): Promise<void>;
+    toggleMaximize(): Promise<void>;
+    close(): Promise<void>;
+  };
 }
 
 export type DeepPartial<T> = {

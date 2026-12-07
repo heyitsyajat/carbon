@@ -93,6 +93,12 @@ const api: CarbonApi = {
 
   openExternal: (url: string) => ipcRenderer.invoke(IPC.appOpenExternal, url),
   showItemInFolder: (itemPath: string) => ipcRenderer.invoke(IPC.appShowItemInFolder, itemPath),
+
+  windowControls: {
+    minimize: () => ipcRenderer.invoke(IPC.windowMinimize),
+    toggleMaximize: () => ipcRenderer.invoke(IPC.windowToggleMaximize),
+    close: () => ipcRenderer.invoke(IPC.windowClose),
+  },
 };
 
 contextBridge.exposeInMainWorld('carbon', api);

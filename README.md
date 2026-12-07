@@ -20,6 +20,8 @@
 
 > **Unsigned build.** Carbon is not code-signed, so SmartScreen may show “Windows protected your PC”. Choose **More info → Run anyway**, or verify the checksum against the published `Carbon-1.0.0-SHA256SUMS.txt` first.
 
+Building the installer yourself requires `npm run dist` (Node 20+); it downloads the Electron runtime at build time. Releases are cut by pushing a `v*` tag — [the release workflow](.github/workflows/release.yml) builds the installer on Windows and attaches it to the GitHub release.
+
 ### Android
 
 Carbon also ships as a native Android app with the same warm theme, vault model and assistant. It lives in [`android/`](android/): Kotlin, Jetpack Compose and plain Markdown files in app-specific storage. Build an installable APK with:
@@ -30,6 +32,8 @@ cd android
 ```
 
 The Android app needs JDK 17 and the Android SDK (platform 35, build-tools 35.0.0). It is not on Google Play; sideload the APK or install it with `adb install`.
+
+Or build the APK in CI without a local Android setup: run the [Android workflow](.github/workflows/android.yml) (Actions → Android → Run workflow) and download the `carbon-android-debug` artifact, or tag `v*` and it will be attached to the release. It runs the Kotlin unit tests first.
 
 ## Contents
 
