@@ -23,7 +23,7 @@ export interface CompletionSources {
   tags: () => string[];
 }
 
-function wikiLinkSource(sources: CompletionSources) {
+export function wikiLinkSource(sources: CompletionSources) {
   return (context: CompletionContext): CompletionResult | null => {
     const match = context.matchBefore(/!?\[\[[^\]\n|]*$/);
     if (!match) return null;
@@ -62,7 +62,7 @@ function wikiLinkSource(sources: CompletionSources) {
   };
 }
 
-function tagSource(sources: CompletionSources) {
+export function tagSource(sources: CompletionSources) {
   return (context: CompletionContext): CompletionResult | null => {
     const match = context.matchBefore(/(^|\s)#[\p{L}\p{N}_/-]*$/u);
     if (!match) return null;
@@ -79,7 +79,7 @@ function tagSource(sources: CompletionSources) {
   };
 }
 
-function calloutSource() {
+export function calloutSource() {
   return (context: CompletionContext): CompletionResult | null => {
     const match = context.matchBefore(/>\s*\[!?[A-Za-z-]*$/);
     if (!match) return null;
