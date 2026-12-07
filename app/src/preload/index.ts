@@ -9,6 +9,15 @@ import {
 } from '../shared/ipc';
 import type { MenuCommand, ResolvedTheme, SecretKey, Settings } from '../shared/types';
 
+/** Sends a fire-and-forget synchronous save; returns true on success. */
+function flushNoteSync(notePath: string, content: string): boolean {
+  try {
+    return ipcRenderer.sendSync(IPC.vaultWriteSync, notePath, content) === true;
+  } catch {
+    return false;
+  }
+}
+
 function subscribe<T>(channel: string, callback: (payload: T) => void): () => void {
   const listener = (_event: Electron.IpcRendererEvent, payload: T) => callback(payload);
   ipcRenderer.on(channel, listener);
@@ -40,7 +49,9 @@ const api: CarbonApi = {
     close: () => ipcRenderer.invoke(IPC.vaultClose),
     snapshot: () => ipcRenderer.invoke(IPC.vaultSnapshot) as Promise<VaultSnapshot | null>,
     read: (notePath: string) => ipcRenderer.invoke(IPC.vaultRead, notePath),
-    write: (notePath: string, content: string) => ipcRenderer.invoke(IPC.vaultWrite, notePath, content),
+    write: (notePath: string, content: string, expectedMtime?: number) =>
+      ipcRenderer.invoke(IPC.vaultWrite, notePath, content, expectedMtime),
+    flushNoteSync,
     createNote: (notePath: string, content?: string) =>
       ipcRenderer.invoke(IPC.vaultCreateNote, notePath, content),
     createFolder: (folderPath: string) => ipcRenderer.invoke(IPC.vaultCreateFolder, folderPath),
@@ -50,6 +61,12 @@ const api: CarbonApi = {
     links: () => ipcRenderer.invoke(IPC.vaultLinks),
     importMarkdown: () => ipcRenderer.invoke(IPC.vaultImport),
     onChanged: (cb: () => void) => subscribe<void>(IPC.vaultChanged, () => cb()),
+  },
+
+  history: {
+    list: (notePath: string) => ipcRenderer.invoke(IPC.historyList, notePath),
+    read: (notePath: string, versionId: string) => ipcRenderer.invoke(IPC.historyRead, notePath, versionId),
+    restore: (notePath: string, versionId: string) => ipcRenderer.invoke(IPC.historyRestore, notePath, versionId),
   },
 
   ai: {

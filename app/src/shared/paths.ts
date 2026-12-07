@@ -4,10 +4,21 @@
  */
 
 export const NOTE_EXTENSION = '.md';
+
+/**
+ * Folder Carbon creates inside a vault for its own data (version history,
+ * future cache). It always starts with a dot, so it is hidden from the file
+ * explorer and from other tools that follow the dotfile convention.
+ */
+export const CARBON_CONFIG_DIR = '.carbon';
+
+/** History snapshots are capped so a long-lived vault cannot grow forever. */
+export const HISTORY_MAX_VERSIONS = 30;
+
 const IGNORED_DIRECTORIES = new Set([
   'node_modules',
   '.git',
-  '.obsidian',
+  CARBON_CONFIG_DIR,
   '.trash',
   '$recycle.bin',
   'system volume information',

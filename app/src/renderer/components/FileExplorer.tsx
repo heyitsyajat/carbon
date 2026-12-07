@@ -40,7 +40,9 @@ function TreeRow({ node, depth, collapsed, activePath, selected, onContext }: Ro
           style={{ paddingLeft: 8 + depth * 13 }}
           onClick={() => toggleFolder(node.path)}
           onContextMenu={(event) => onContext(node, event)}
+          onDoubleClick={() => requestRename(node.path, { isFolder: true })}
           aria-expanded={!isCollapsed}
+          title={node.path}
         >
           <Icon name={isCollapsed ? 'chevron-right' : 'chevron-down'} size={12} className="tree-chevron" />
           <span className="tree-label">{node.name}</span>
@@ -222,7 +224,7 @@ export function FileExplorer() {
               className="menu-item"
               onClick={() => {
                 closeContext();
-                requestRename(context.node.path);
+                requestRename(context.node.path, { isFolder: context.node.type === 'folder' });
               }}
             >
               <Icon name="pencil" size={13} /> Rename
@@ -245,7 +247,7 @@ export function FileExplorer() {
               className="menu-item is-danger"
               onClick={() => {
                 closeContext();
-                requestDelete(context.node.path);
+                requestDelete(context.node.path, { isFolder: context.node.type === 'folder' });
               }}
             >
               <Icon name="trash" size={13} /> Delete

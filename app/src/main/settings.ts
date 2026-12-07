@@ -15,6 +15,7 @@ import type {
 import { DEFAULT_BASE_URLS, DEFAULT_MODELS } from '../shared/ai/provider';
 import { DEFAULT_DAILY_TEMPLATE } from '../shared/templates';
 import { DEFAULT_KEYBINDINGS, sanitizeKeybindings } from '../shared/keybindings';
+import { atomicWriteFile, WriteQueue } from '../shared/fsutil';
 import type { DeepPartial } from '../shared/ipc';
 
 export const SETTINGS_VERSION = 2;
@@ -312,10 +313,13 @@ export function clampWindowState(
   return visible ? state : { ...state, x: null, y: null };
 }
 
-/** Small JSON settings store with atomic writes. No Electron dependency. */
+/** Small JSON settings store with atomic, serialized writes. No Electron dependency. */
 export class SettingsStore {
   private settings: Settings = defaultSettings();
   private loaded = false;
+  // Serialises read-modify-write cycles so overlapping update() calls cannot
+  // read the same snapshot and silently drop one of the edits.
+  private readonly queue = new WriteQueue();
 
   constructor(private readonly filePath: string) {}
 
@@ -342,17 +346,21 @@ export class SettingsStore {
   }
 
   async save(next: Settings): Promise<Settings> {
-    this.settings = sanitizeSettings(next);
-    await fs.mkdir(path.dirname(this.filePath), { recursive: true });
-    const tempPath = `${this.filePath}.tmp`;
-    await fs.writeFile(tempPath, `${JSON.stringify(this.settings, null, 2)}\n`, 'utf8');
-    await fs.rename(tempPath, this.filePath);
-    return this.settings;
+    return this.queue.run(async () => {
+      this.settings = sanitizeSettings(next);
+      await atomicWriteFile(this.filePath, `${JSON.stringify(this.settings, null, 2)}\n`);
+      return this.settings;
+    });
   }
 
   async update(patch: DeepPartial<Settings>): Promise<Settings> {
     if (!this.loaded) await this.load();
-    return this.save(mergeSettings(this.settings, patch));
+    return this.queue.run(async () => {
+      const next = sanitizeSettings(mergeSettings(this.settings, patch));
+      await atomicWriteFile(this.filePath, `${JSON.stringify(next, null, 2)}\n`);
+      this.settings = next;
+      return next;
+    });
   }
 }
 

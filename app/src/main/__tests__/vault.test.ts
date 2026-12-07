@@ -95,7 +95,7 @@ describe('VaultService.rename/remove', () => {
   it('renames notes and folders', async () => {
     await vault.write('old.md', 'content');
     const result = await vault.rename('old.md', 'new.md');
-    expect(result).toEqual({ oldPath: 'old.md', newPath: 'new.md' });
+    expect(result).toEqual({ oldPath: 'old.md', newPath: 'new.md', updatedNotes: [] });
     await expect(vault.read('old.md')).rejects.toThrow();
     expect((await vault.read('new.md')).content).toBe('content');
   });

@@ -46,7 +46,8 @@ export type IconName =
   | 'download'
   | 'focus'
   | 'filter'
-  | 'clock';
+  | 'clock'
+  | 'history';
 
 /* A single consistent 24px stroke set. */
 const PATHS: Record<IconName, string> = {
@@ -98,6 +99,7 @@ const PATHS: Record<IconName, string> = {
   focus: 'M4.5 9V5h4 M19.5 9V5h-4 M4.5 15v4h4 M19.5 15v4h-4',
   filter: 'M4 5.5h16l-6.2 7.4v5.6l-3.6 1.8v-7.4z',
   clock: 'M12 20.5a8.5 8.5 0 1 0 0-17 8.5 8.5 0 0 0 0 17Z M12 7.5V12l3 1.8',
+  history: 'M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8 M3 3v5h5 M12 7v5l4 2',
 };
 
 interface IconProps extends SVGProps<SVGSVGElement> {

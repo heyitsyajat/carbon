@@ -23,6 +23,8 @@ export interface Tab {
   content: string;
   savedContent: string;
   mode: EditorMode;
+  /** mtime of the file on disk when it was last read/written, for conflict detection. */
+  mtime?: number;
 }
 
 export interface Toast {
@@ -63,12 +65,16 @@ export interface SearchState {
   error: string | null;
 }
 
+export type PromptKind = 'new-note' | 'new-folder' | 'rename' | 'meeting' | 'rename-tag';
+
 export interface PromptState {
-  kind: 'new-note' | 'new-folder' | 'rename' | 'meeting';
+  kind: PromptKind;
   title: string;
   value: string;
   target?: string;
   folder?: string;
+  /** True when the rename prompt targets a folder rather than a note. */
+  isFolder?: boolean;
 }
 
 export interface ConfirmState {
@@ -112,7 +118,7 @@ export interface State {
   busy: boolean;
 }
 
-const EMPTY_LINKS: LinkGraph = { outgoing: {}, backlinks: {}, mentions: {}, unresolved: [] };
+const EMPTY_LINKS: LinkGraph = { outgoing: {}, backlinks: {}, embeds: {}, mentions: {}, unresolved: [] };
 
 export const initialState: State = {
   ready: false,

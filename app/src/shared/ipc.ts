@@ -5,6 +5,7 @@ import type {
   AIModelList,
   AppInfo,
   FileNode,
+  HistoryEntry,
   LinkGraph,
   MenuCommand,
   NoteDoc,
@@ -46,7 +47,11 @@ export const IPC = {
   vaultCreateFolder: 'vault:create-folder',
   vaultRename: 'vault:rename',
   vaultDelete: 'vault:delete',
+  vaultWriteSync: 'vault:write:sync',
   vaultSearch: 'vault:search',
+  historyList: 'history:list',
+  historyRead: 'history:read',
+  historyRestore: 'history:restore',
   vaultLinks: 'vault:links',
   vaultImport: 'vault:import',
   vaultChanged: 'vault:changed',
@@ -79,6 +84,8 @@ export interface WriteResult {
 export interface RenameResult {
   oldPath: string;
   newPath: string;
+  /** Notes whose wiki links were rewritten during the rename. */
+  updatedNotes: string[];
 }
 
 export interface AIStreamChunk {
@@ -135,7 +142,14 @@ export interface CarbonApi {
     close(): Promise<void>;
     snapshot(): Promise<VaultSnapshot | null>;
     read(path: string): Promise<NoteDoc>;
-    write(path: string, content: string): Promise<WriteResult>;
+    /**
+     * Saves a note. When `expectedMtime` is provided the save is rejected
+     * with a `VAULT_CONFLICT …` error message if the file changed on disk
+     * since the renderer last read it.
+     */
+    write(path: string, content: string, expectedMtime?: number): Promise<WriteResult>;
+    /** Synchronous atomic save used by the beforeunload flush. */
+    flushNoteSync(path: string, content: string): boolean;
     createNote(path: string, content?: string): Promise<WriteResult>;
     createFolder(path: string): Promise<void>;
     rename(oldPath: string, newPath: string): Promise<RenameResult>;
@@ -144,6 +158,14 @@ export interface CarbonApi {
     links(): Promise<LinkGraph>;
     importMarkdown(): Promise<ImportResult | null>;
     onChanged(cb: () => void): () => void;
+  };
+
+  /** Version history ("File recovery") stored inside the vault. */
+  history: {
+    list(path: string): Promise<HistoryEntry[]>;
+    read(path: string, versionId: string): Promise<string | null>;
+    /** Writes the chosen version back over the note (current state is snapshotted first). */
+    restore(path: string, versionId: string): Promise<WriteResult>;
   };
 
   ai: {

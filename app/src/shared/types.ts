@@ -66,6 +66,8 @@ export interface LinkGraph {
   backlinks: Record<string, string[]>;
   /** Notes that mention the title of a note without linking to it. */
   mentions: Record<string, string[]>;
+  /** Notes that embed (`![[...]]`) the given note path. */
+  embeds: Record<string, string[]>;
   /** Wiki links that do not resolve to a note in the vault. */
   unresolved: string[];
 }
@@ -260,4 +262,12 @@ export interface AppInfo {
   platform: string;
   settingsPath: string;
   isPackaged: boolean;
+}
+
+/** One version of a note, stored under `.carbon/history/` (file recovery). */
+export interface HistoryEntry {
+  id: string;
+  timestamp: number;
+  size: number;
+  preview: string;
 }

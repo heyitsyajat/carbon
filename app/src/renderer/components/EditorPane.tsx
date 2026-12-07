@@ -21,6 +21,20 @@ export function EditorPane({ tab }: { tab: Tab }) {
   const showLineNumbers = useApp((state) => state.settings.editor.showLineNumbers);
   const spellcheck = useApp((state) => state.settings.editor.spellcheck);
   const focusMode = useApp((state) => state.focusMode);
+  const notes = useApp((state) => state.notes);
+
+  // Fresh-vault getters for the autocomplete sources, updated in place so a
+  // long-lived editor always completes against current notes and tags.
+  const completionSources = useRef({
+    notes: [] as Array<{ path: string; title: string }>,
+    tags: [] as string[],
+  });
+  useEffect(() => {
+    completionSources.current = {
+      notes: notes.map((note) => ({ path: note.path, title: note.title })),
+      tags: [...new Set(notes.flatMap((note) => note.tags))].sort(),
+    };
+  }, [notes]);
 
   useEffect(() => {
     if (!hostRef.current) return;
@@ -35,6 +49,10 @@ export function EditorPane({ tab }: { tab: Tab }) {
       onSave: () => {
         void saveTab(tab.path);
         setStatus('Saved');
+      },
+      completions: {
+        notes: () => completionSources.current.notes,
+        tags: () => completionSources.current.tags,
       },
     });
     controllerRef.current = controller;

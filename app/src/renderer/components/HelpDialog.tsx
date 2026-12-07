@@ -47,10 +47,58 @@ export function HelpDialog() {
         <section className="help-section">
           <h3>Connecting notes</h3>
           <p>
-            Write <code>[[Note name]]</code> to link a note. The Links panel shows backlinks, outgoing links and
-            unlinked mentions of the current title. Tags use <code>#topic</code> or frontmatter:
+            Write <code>[[Note name]]</code> to link a note. The Links panel shows backlinks, outgoing links, embeds
+            and unlinked mentions of the current title. Tags use <code>#topic</code> or frontmatter:
           </p>
           <pre>{'---\ntags: [meetings, q4]\n---'}</pre>
+          <p className="muted">
+            Renaming a note (double-click the file or right-click → Rename) rewrites incoming links automatically —
+            plain, path-qualified and <code>#Heading</code> ones. Folders renamed in the same way rewrite links under
+            them. Tags can be renamed or removed vault-wide from the Tags panel.
+          </p>
+        </section>
+
+        <section className="help-section">
+          <h3>Writing richer notes</h3>
+          <ul>
+            <li>
+              <strong>Embeds</strong> — <code>![[Another note]]</code> inlines it; add <code>#Heading</code> or{' '}
+              <code>#^blockId</code> to transclude only that section or block. Images and PDFs embed the same way.
+            </li>
+            <li>
+              <strong>Block references</strong> — end a line with <code>^blockid</code> to anchor it, then link with{' '}
+              <code>[[Note#^blockid]]</code>.
+            </li>
+            <li>
+              <strong>Callouts</strong> — start a quote line with <code>[!note]</code>, <code>[!tip]</code>,{' '}
+              <code>[!warning]</code> and friends; add <code>+</code>/<code>-</code> after the bracket to make it
+              foldable. Twelve types with Obsidian’s aliases (<code>[!tldr]</code>, <code>[!faq]</code>…).
+            </li>
+            <li>
+              <strong>Math</strong> — inline <code>$e^{'{i\\pi}'}$</code> and blocks <code>$$…$$</code> render with
+              KaTeX.
+            </li>
+            <li>
+              <strong>Footnotes</strong> — <code>[^1]</code> in the text, <code>[^1]: explanation</code> at the foot.
+            </li>
+            <li>
+              <strong>Mermaid</strong> — a <code>mermaid</code> code fence renders as a diagram in the preview.
+            </li>
+          </ul>
+        </section>
+
+        <section className="help-section">
+          <h3>History keeps every save</h3>
+          <p>
+            Each time a note is saved, Carbon keeps the previous version in the vault’s hidden history (last 30 per
+            note). Open the <strong>History</strong> tab in the side panel to preview and restore any version — your
+            current text is kept too, so restoring is never destructive. History lives inside the vault under{' '}
+            <code>.carbon</code>, so it travels with the folder.
+          </p>
+          <p className="muted">
+            If another program edits a note while you are editing it, Carbon refuses to overwrite it and offers to
+            reload the disk version instead.
+          </p>
         </section>
 
         <section className="help-section">

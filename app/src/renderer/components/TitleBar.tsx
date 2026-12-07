@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { MenuCommand } from '@shared/types';
 import { activeTab, useApp } from '../state/store';
-import { runMenuCommand } from '../state/actions';
+import { closeVault, openVaultPicker, runMenuCommand, switchVault } from '../state/actions';
 import { Icon } from './Icons';
 
 interface MenuEntry {
@@ -77,6 +77,99 @@ const MENUS: MenuDefinition[] = [
     ],
   },
 ];
+
+/** Recent-vaults dropdown shown next to the current note/vault name. */
+function VaultSwitcher({ bare = false }: { bare?: boolean }) {
+  const vault = useApp((state) => state.vault);
+  const recent = useApp((state) => state.settings.vaults);
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (event: MouseEvent) => {
+      if (!ref.current?.contains(event.target as Node)) setOpen(false);
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+
+  if (!vault) return null;
+  const others = recent.filter((entry) => entry.path !== vault.path).slice(0, 6);
+  return (
+    <div className="vault-switcher" ref={ref}>
+      <button
+        type="button"
+        className={bare ? 'titlebar-note vault-switcher-bare' : 'titlebar-vault'}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-label="Switch vault"
+        title="Switch vault"
+        onClick={() => setOpen((value) => !value)}
+      >
+        {vault.name}
+        <Icon name="chevron-down" size={11} />
+      </button>
+      {open ? (
+        <div className="vault-menu" role="listbox" aria-label="Vaults">
+          <div className="vault-menu-heading">Recent vaults</div>
+          <div className="vault-menu-current" role="option" aria-selected="true">
+            <Icon name="check" size={12} />
+            <span className="vault-menu-name">{vault.name}</span>
+          </div>
+          {others.map((entry) => (
+            <button
+              key={entry.path}
+              type="button"
+              role="option"
+              aria-selected="false"
+              className="vault-menu-item"
+              title={entry.path}
+              onClick={() => {
+                setOpen(false);
+                void switchVault(entry.path);
+              }}
+            >
+              <Icon name="vault" size={12} />
+              <span className="vault-menu-name">{entry.name}</span>
+              <span className="vault-menu-path">{entry.path}</span>
+            </button>
+          ))}
+          <div className="menu-separator" role="separator" />
+          <button
+            type="button"
+            className="vault-menu-item"
+            onClick={() => {
+              setOpen(false);
+              void openVaultPicker();
+            }}
+          >
+            <Icon name="folder-open" size={12} />
+            <span className="vault-menu-name">Open another vault…</span>
+          </button>
+          <button
+            type="button"
+            className="vault-menu-item"
+            onClick={() => {
+              setOpen(false);
+              void closeVault();
+            }}
+          >
+            <Icon name="close" size={12} />
+            <span className="vault-menu-name">Close vault</span>
+          </button>
+        </div>
+      ) : null}
+    </div>
+  );
+}
 
 /** In-app menu bar; shortcuts come from the user's keybindings. */
 export function TitleBar() {
@@ -155,10 +248,12 @@ export function TitleBar() {
         {tab ? (
           <>
             <span className="titlebar-note">{tab.title}</span>
-            {vault ? <span className="titlebar-vault">{vault.name}</span> : null}
+            {vault ? <VaultSwitcher /> : null}
           </>
+        ) : vault ? (
+          <VaultSwitcher bare />
         ) : (
-          <span className="titlebar-note">{vault?.name ?? 'Carbon'}</span>
+          <span className="titlebar-note">Carbon</span>
         )}
       </div>
 

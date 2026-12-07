@@ -20,6 +20,7 @@ import {
   meetingNotePath,
   resolveTemplate,
 } from '@shared/templates';
+import { extractTags, replaceTagInContent } from '@shared/markdown';
 import { renderNote } from '../lib/preview';
 import {
   activeTab,
@@ -39,6 +40,22 @@ const saveTimers = new Map<string, ReturnType<typeof setTimeout>>();
 let refreshTimer: ReturnType<typeof setTimeout> | null = null;
 let searchTimer: ReturnType<typeof setTimeout> | null = null;
 let linksTimer: ReturnType<typeof setTimeout> | null = null;
+
+/** Last-chance synchronous save of every dirty tab when the window unloads. */
+export function flushAllDirtySync(): void {
+  for (const tab of getState().tabs) {
+    if (!isDirty(tab)) continue;
+    try {
+      window.carbon.vault.flushNoteSync(tab.path, tab.content);
+    } catch {
+      // best effort — the window is going away
+    }
+  }
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('beforeunload', () => flushAllDirtySync());
+}
 
 /* ------------------------------- feedback ------------------------------ */
 
@@ -172,13 +189,17 @@ export async function chooseVault(): Promise<string | null> {
 }
 
 export async function closeVault(): Promise<void> {
+  // Flush unsaved edits before tearing the vault down.
+  for (const tab of getState().tabs) {
+    if (isDirty(tab)) await saveTab(tab.path, { silent: true });
+  }
   await window.carbon.vault.close();
   setState({
     screen: 'startup',
     vault: null,
     notes: [],
     tree: null,
-    links: { outgoing: {}, backlinks: {}, mentions: {}, unresolved: [] },
+    links: { outgoing: {}, backlinks: {}, embeds: {}, mentions: {}, unresolved: [] },
     tabs: [],
     activePath: null,
     focusMode: false,
@@ -206,6 +227,7 @@ export async function openNote(notePath: string, options: { newTab?: boolean } =
       content: doc.content,
       savedContent: doc.content,
       mode: getState().settings.editor.defaultMode,
+      mtime: doc.mtime,
     };
     setState((current) => ({
       tabs: [...current.tabs, tab],
@@ -282,7 +304,10 @@ export function updateNoteContent(notePath: string, content: string): void {
   );
 }
 
-export async function saveTab(notePath: string, options: { silent?: boolean } = {}): Promise<boolean> {
+export async function saveTab(
+  notePath: string,
+  options: { silent?: boolean; force?: boolean } = {},
+): Promise<boolean> {
   const timer = saveTimers.get(notePath);
   if (timer) {
     clearTimeout(timer);
@@ -293,10 +318,13 @@ export async function saveTab(notePath: string, options: { silent?: boolean } = 
   if (!tab) return false;
   if (!isDirty(tab)) return true;
   try {
-    await window.carbon.vault.write(tab.path, tab.content);
+    // Refuse to clobber a file that changed on disk since it was loaded —
+    // the user resolves it through the overwrite prompt instead.
+    const expected = options.force ? undefined : tab.mtime;
+    const result = await window.carbon.vault.write(tab.path, tab.content, expected);
     setState((current) => ({
       tabs: current.tabs.map((entry) =>
-        entry.path === tab.path ? { ...entry, savedContent: entry.content } : entry,
+        entry.path === tab.path ? { ...entry, savedContent: entry.content, mtime: result.mtime } : entry,
       ),
       status: 'Saved',
     }));
@@ -304,9 +332,65 @@ export async function saveTab(notePath: string, options: { silent?: boolean } = 
     if (!options.silent) setStatus('Saved');
     return true;
   } catch (error) {
+    if (error instanceof Error && error.message.startsWith('VAULT_CONFLICT')) {
+      promptOverwrite(notePath);
+      return false;
+    }
     toastError(error, 'The note could not be saved');
     return false;
   }
+}
+
+/**
+ * Reloads tabs from disk after Carbon rewrote files itself (rename link
+ * rewriting, vault-wide tag edits, history restore). Tabs with unsaved edits
+ * keep their text; their stale mtime is cleared so the next save trips the
+ * conflict prompt instead of silently clobbering the rewrite.
+ */
+export async function reloadTabs(notePaths: string[]): Promise<void> {
+  const wanted = new Set(notePaths);
+  if (wanted.size === 0) return;
+  for (const path of wanted) {
+    const current = getState().tabs.find((tab) => tab.path === path);
+    if (!current) continue;
+    if (isDirty(current)) {
+      setState((state) => ({
+        tabs: state.tabs.map((tab) => (tab.path === path ? { ...tab, mtime: undefined } : tab)),
+      }));
+      continue;
+    }
+    try {
+      const doc = await window.carbon.vault.read(path);
+      setState((state) => ({
+        tabs: state.tabs.map((tab) =>
+          tab.path === path
+            ? { ...tab, content: doc.content, savedContent: doc.content, mtime: doc.mtime }
+            : tab,
+        ),
+      }));
+    } catch {
+      // The tab's file may have been deleted; leave the tab alone.
+    }
+  }
+}
+
+/** Asks the user how to resolve a disk-vs-editor conflict (Obsidian's "file changed" dialog). */
+function promptOverwrite(notePath: string): void {
+  if (getState().confirm) return; // never stack conflict prompts from autosave
+  const tab = getState().tabs.find((entry) => entry.path === notePath);
+  if (!tab) return;
+  setState({
+    confirm: {
+      title: 'File changed on disk',
+      message: `“${tab.title}” was modified outside Carbon after you opened it. Overwrite the disk version with your editor contents? The disk version is kept in History until then, so nothing is lost either way.`,
+      confirmLabel: 'Overwrite disk',
+      tone: 'danger',
+      onConfirm: () => {
+        setState({ confirm: null });
+        void saveTab(notePath, { silent: true, force: true });
+      },
+    },
+  });
 }
 
 export async function saveActive(): Promise<void> {
@@ -357,9 +441,17 @@ export function createMeetingNote(): void {
   setState({ prompt: { kind: 'meeting', title: 'New meeting note', value: 'Weekly sync' } });
 }
 
-export function requestRename(notePath: string): void {
-  const name = notePath.split('/').pop() ?? notePath;
-  setState({ prompt: { kind: 'rename', title: 'Rename', value: name, target: notePath } });
+export function requestRename(target: string, options: { isFolder?: boolean } = {}): void {
+  const name = target.split('/').pop() ?? target;
+  setState({
+    prompt: {
+      kind: 'rename',
+      title: options.isFolder ? 'Rename folder' : 'Rename',
+      value: name,
+      target,
+      ...(options.isFolder ? { isFolder: true } : {}),
+    },
+  });
 }
 
 async function createNoteAt(notePath: string, content: string): Promise<void> {
@@ -404,51 +496,71 @@ export async function submitPrompt(value: string): Promise<void> {
       setStatus('Folder created');
     } else if (prompt.kind === 'rename' && prompt.target) {
       const oldPath = prompt.target;
+      const isFolder = prompt.isFolder ?? false;
       const dir = oldPath.split('/').slice(0, -1).join('/');
-      const name = /\.md$/i.test(clean) ? clean : `${clean}.md`;
+      const base = clean.replace(/\\/g, '/').replace(/\/+$/, '').split('/').pop() ?? clean;
+      const name = isFolder ? base : /\.md$/i.test(base) ? base : `${base}.md`;
       const newPath = dir ? `${dir}/${name}` : name;
-      await window.carbon.vault.rename(oldPath, newPath);
+      const remap = (candidate: string): string =>
+        candidate === oldPath
+          ? newPath
+          : isFolder && candidate.startsWith(`${oldPath}/`)
+            ? `${newPath}${candidate.slice(oldPath.length)}`
+            : candidate;
+      const result = await window.carbon.vault.rename(oldPath, newPath);
+      // The rename rewrote wiki links in other notes; reload anything open.
       setState((current) => ({
-        tabs: current.tabs.map((tab) =>
-          tab.path === oldPath
-            ? { ...tab, path: newPath, title: newPath.split('/').pop()?.replace(/\.md$/i, '') ?? newPath }
-            : tab,
-        ),
-        activePath: current.activePath === oldPath ? newPath : current.activePath,
+        tabs: current.tabs.map((tab) => {
+          const moved = remap(tab.path);
+          return moved === tab.path
+            ? tab
+            : { ...tab, path: moved, title: moved.split('/').pop()?.replace(/\.md$/i, '') ?? moved };
+        }),
+        activePath: current.activePath ? remap(current.activePath) : current.activePath,
         selected: [newPath],
       }));
+      await reloadTabs(result.updatedNotes);
       await refreshVault();
-      setStatus('Renamed');
+      setStatus(isFolder ? 'Folder renamed' : 'Renamed');
+    } else if (prompt.kind === 'rename-tag' && prompt.target) {
+      await applyTagRewrite(prompt.target, clean);
     }
   } catch (error) {
     toastError(error, 'That change');
   }
 }
 
-export function requestDelete(notePath: string): void {
-  const name = notePath.split('/').pop() ?? notePath;
+export function requestDelete(target: string, options: { isFolder?: boolean } = {}): void {
+  const isFolder = options.isFolder ?? false;
+  const name = target.split('/').pop() ?? target;
+  const kind = isFolder ? 'folder' : 'note';
+  const affected = (path: string) => path === target || (isFolder && path.startsWith(`${target}/`));
   const remove = async () => {
+    // Save any dirty notes (or notes inside the folder) before they vanish.
+    for (const tab of getState().tabs) {
+      if (affected(tab.path) && isDirty(tab)) await saveTab(tab.path, { silent: true });
+    }
     try {
-      await window.carbon.vault.delete(notePath);
-      setState((state) => ({
-        tabs: state.tabs.filter((tab) => tab.path !== notePath),
-        activePath:
-          state.activePath === notePath
-            ? (state.tabs.find((tab) => tab.path !== notePath)?.path ?? null)
-            : state.activePath,
-      }));
+      await window.carbon.vault.delete(target);
+      setState((state) => {
+        const tabs = state.tabs.filter((tab) => !affected(tab.path));
+        const activePath = state.activePath && !affected(state.activePath) ? state.activePath : (tabs[0]?.path ?? null);
+        return { tabs, activePath, selected: state.selected.filter((entry) => !affected(entry)) };
+      });
       await refreshVault();
       toast(`“${name}” moved to the Recycle Bin`, 'success');
     } catch (error) {
-      toastError(error, 'The note');
+      toastError(error, `The ${kind}`);
     }
   };
   if (getState().settings.ui.confirmDelete) {
     setState({
       confirm: {
         title: `Delete “${name}”?`,
-        message: 'The file moves to the Windows Recycle Bin, so you can restore it from there if needed.',
-        confirmLabel: 'Move to Recycle Bin',
+        message: isFolder
+          ? 'The folder and every note inside it are moved to the system trash. A copy of each note is kept in History so you can recover it.'
+          : 'The file is moved to the system trash, and a copy is kept in History so you can recover it.',
+        confirmLabel: isFolder ? 'Move folder to Recycle Bin' : 'Move to Recycle Bin',
         tone: 'danger',
         onConfirm: () => {
           setState({ confirm: null });
@@ -562,9 +674,16 @@ export async function exportCurrentNote(format: ExportFormat): Promise<void> {
     return;
   }
   try {
+    const { resolveEmbeds } = await import('../lib/embeds');
+    const embeds = await resolveEmbeds(tab.content, {
+      notes: state.notes.map((note) => ({ path: note.path, title: note.title })),
+      activePath: tab.path,
+      read: (path) => window.carbon.vault.read(path),
+    });
     const { html } = renderNote(tab.content, {
       notePaths: new Set(state.notes.map((note) => note.path.toLowerCase())),
       noteTitles: new Map(state.notes.map((note) => [note.path, note.title])),
+      embeds,
     });
     const document = noteToHtmlDocument({ title: tab.title, bodyHtml: html, content: tab.content });
     const result = await window.carbon.exportNote({
@@ -970,7 +1089,10 @@ export async function finishWizard(): Promise<void> {
 }
 
 export async function openVaultPicker(): Promise<void> {
-  await chooseVault();
+  const chosen = await window.carbon.vault.choose();
+  if (!chosen) return;
+  // switchVault flushes unsaved tabs before the new vault tears the state down.
+  await switchVault(chosen.path);
 }
 
 /* ------------------------------- palette ------------------------------ */
@@ -1092,4 +1214,115 @@ export function runMenuCommand(command: MenuCommand): void {
 
 export function providerLabel(id: AIProviderId): string {
   return PROVIDER_LABELS[id];
+}
+
+/* ------------------------------- tags ---------------------------------- */
+
+export function requestRenameTag(tag: string): void {
+  setState({ prompt: { kind: 'rename-tag', title: `Rename #${tag}`, value: tag, target: tag } });
+}
+
+export function requestDeleteTag(tag: string): void {
+  setState({
+    confirm: {
+      title: `Remove #${tag}?`,
+      message:
+        'The tag is removed from every note in the vault (inline #tags and frontmatter lists). Notes themselves are untouched and each edit is kept in History.',
+      confirmLabel: 'Remove tag',
+      tone: 'danger',
+      onConfirm: () => {
+        setState({ confirm: null });
+        void applyTagRewrite(tag, null);
+      },
+    },
+  });
+}
+
+/** Renames or removes a tag in every note that uses it (including subtags). */
+export async function applyTagRewrite(from: string, to: string | null): Promise<void> {
+  const fromClean = from.trim().replace(/^#/, '').toLowerCase();
+  const toClean = to?.trim().replace(/^#/, '').toLowerCase() ?? null;
+  if (!fromClean) return;
+  if (toClean !== null && !/^[\p{L}\p{N}_/-]+$/u.test(toClean)) {
+    toast('Tags can contain letters, numbers, “/”, “-” and “_”.', 'error');
+    return;
+  }
+  if (toClean === fromClean) return;
+  const candidates = getState().notes.filter((note) =>
+    note.tags.some((tag) => tag === fromClean || tag.startsWith(`${fromClean}/`)),
+  );
+  if (candidates.length === 0) {
+    toast(`No notes use #${fromClean}.`, 'info');
+    return;
+  }
+  setState({ busy: true, status: `Rewriting #${fromClean}…` });
+  const changedPaths: string[] = [];
+  try {
+    for (const note of candidates) {
+      const doc = await window.carbon.vault.read(note.path);
+      const { content, changed } = replaceTagInContent(doc.content, fromClean, toClean);
+      if (!changed) continue;
+      await window.carbon.vault.write(note.path, content, doc.mtime);
+      changedPaths.push(note.path);
+    }
+    await refreshVault();
+    await reloadTabs(changedPaths);
+    toast(
+      toClean
+        ? `Renamed #${fromClean} → #${toClean} in ${changedPaths.length} notes`
+        : `Removed #${fromClean} from ${changedPaths.length} notes`,
+      'success',
+    );
+  } catch (error) {
+    toastError(error, 'The tag edit');
+  } finally {
+    setState({ busy: false, status: 'Ready' });
+  }
+}
+
+/** Appends a tag to the current note (inline `#tag`). */
+export async function addTagToActive(tag: string): Promise<void> {
+  const tab = activeTab(getState());
+  if (!tab) {
+    toast('Open a note first, then add a tag.', 'info');
+    return;
+  }
+  const clean = tag.trim().replace(/^#/, '');
+  if (!/^[\p{L}\p{N}_/-]+$/u.test(clean)) {
+    toast('Tags can contain letters, numbers, “/”, “-” and “_”.', 'error');
+    return;
+  }
+  if (extractTags(tab.content).includes(clean.toLowerCase())) {
+    toast(`#${clean} is already in this note.`, 'info');
+    return;
+  }
+  const separator = tab.content.length === 0 || tab.content.endsWith('\n') ? '' : '\n';
+  updateNoteContent(tab.path, `${tab.content}${separator}#${clean}\n`);
+  setStatus(`Tagged #${clean}`);
+}
+
+/* ------------------------------ history -------------------------------- */
+
+/** Writes a kept version of the note back over the current file. */
+export async function restoreHistoryVersion(notePath: string, versionId: string): Promise<void> {
+  setState({ busy: true, status: 'Restoring version…' });
+  try {
+    const result = await window.carbon.history.restore(notePath, versionId);
+    await refreshVault();
+    await reloadTabs([result.path]);
+    toast('Version restored — your previous one is kept in History', 'success');
+  } catch (error) {
+    toastError(error, 'The restore');
+  } finally {
+    setState({ busy: false, status: 'Ready' });
+  }
+}
+
+/** Switches to another recent vault, flushing unsaved tabs first. */
+export async function switchVault(vaultPath: string): Promise<void> {
+  if (getState().vault?.path === vaultPath) return;
+  for (const tab of getState().tabs) {
+    if (isDirty(tab)) await saveTab(tab.path, { silent: true });
+  }
+  await openVault(vaultPath);
 }

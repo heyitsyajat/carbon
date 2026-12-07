@@ -34,6 +34,7 @@ The Android app needs JDK 17 and the Android SDK (platform 35, build-tools 35.0.
 ## Contents
 
 - [Features](#features)
+- [Obsidian compatibility](#obsidian-compatibility)
 - [AI, when you want it](#ai-when-you-want-it)
 - [AI recipes](#ai-recipes)
 - [Requirements](#requirements)
@@ -65,6 +66,40 @@ The Android app needs JDK 17 and the Android SDK (platform 35, build-tools 35.0.
 - **CodeMirror editor** with live preview, split view and focus mode (`Ctrl+Alt+F`).
 - **Autosave** with an honest saved/dirty indicator, plus explicit `Ctrl+S`.
 - **Remappable shortcuts** — every command, with duplicate detection, in Settings → Shortcuts.
+
+## Obsidian compatibility
+
+Carbon reads and writes plain Markdown vaults and is designed to round-trip cleanly with Obsidian. What works today:
+
+| Area | Status |
+| --- | --- |
+| Wiki links — `[[Note]]`, `[[Note\|Alias]]`, `[[Note#Heading]]`, `[[Note#^block]]`, `[[#Local]]` | ✅ |
+| Link rewriting on rename (note **and** folder, incl. `#Heading` / `#^block` suffixes) | ✅ |
+| Frontmatter `aliases` (flow lists, block lists and scalars) | ✅ |
+| Embeds / transclusion — `![[Note]]`, `![[Note#Heading]]`, `![[Note#^block]]`, `![[#Local]]`, media and PDFs | ✅ |
+| Callouts — 12 types with Obsidian aliases (`[!tldr]` → abstract …), foldable `+`/`-`, collapsible | ✅ |
+| Math — KaTeX inline `$…$` and block `$$…$$` | ✅ |
+| Footnotes — `[^1]` references and definitions | ✅ |
+| Mermaid diagrams in fenced code blocks | ✅ |
+| Tags — inline `#tag`, frontmatter lists, tag index panel, vault-wide rename/remove (incl. subtags) | ✅ |
+| Block IDs — `^blockid` anchors and `[[Note#^blockid]]` links | ✅ |
+| Version history per note (last 30, in `.carbon/history`, restored non-destructively) | ✅ |
+| Save-conflict protection — never silently overwrites a note another program changed | ✅ |
+| Atomic file writes (temp file + rename) and serialized settings writes | ✅ |
+| Recent-vault switching from the title bar | ✅ |
+
+Deliberately **not** implemented yet (stubs or nothing — no pretense):
+
+- **Live Preview / in-editor decorations** — Carbon has a source editor with a separate preview pane, not Obsidian’s inline Live Preview.
+- **Canvas, Bases and Publish** — no canvas document type, no database views, no publishing integration.
+- **Plugin and theme API** — the Obsidian community plugin ecosystem does not load here.
+- **Properties UI** — frontmatter is parsed (tags, aliases) but edited as raw text, not through a structured panel.
+- **Sync** — no Obsidian Sync equivalent; use any folder sync (Git, Syncthing, Dropbox) pointed at the vault.
+- **3-way merge on save conflicts** — you are asked to keep your text or reload from disk; there is no diff3 UI.
+- **Graph view power features** — basic force-directed graph only; no groups, filters or colour rules.
+- **Tag rewriting caveat** — tag rename/remove rewrites inline tags and frontmatter lists line-wise; exotic YAML formatting may be reformatted.
+
+The short version: reading and writing an Obsidian vault, its links, embeds, callouts, math, footnotes, tags and history all work. Obsidian-the-application features (plugins, canvas, live preview, sync) do not.
 
 ## AI, when you want it
 

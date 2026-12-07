@@ -14,11 +14,24 @@ export interface ImportResult {
 }
 import {
   buildSnippet,
+  extractAliases,
   extractTags,
   normalizeLinkTarget,
-  parseWikiLinks,
   titleFromPath,
 } from '../shared/markdown';
+import { parseNoteLinks } from '../shared/links';
+import { atomicWriteFile } from '../shared/fsutil';
+
+/** Thrown when a note changed on disk since the renderer last read it. */
+export class VaultConflictError extends Error {
+  constructor(
+    readonly path: string,
+    readonly diskMtime: number,
+  ) {
+    super(`VAULT_CONFLICT: "${path}" changed on disk since it was loaded. Reload to reconcile before saving.`);
+    this.name = 'VaultConflictError';
+  }
+}
 import {
   InvalidPathError,
   dirnameOf,
@@ -38,6 +51,8 @@ export interface WriteResult {
 export interface RenameResult {
   oldPath: string;
   newPath: string;
+  /** Notes whose wiki links were rewritten to point at the renamed file/folder. */
+  updatedNotes: string[];
 }
 
 export interface ScanResult {
@@ -126,8 +141,11 @@ export class VaultService {
         const absolute = this.absolute(rel);
         const stat = await fs.stat(absolute).catch(() => null);
         if (!stat) continue;
-        let content = nextCache.get(rel)?.content;
-        if (content === undefined) {
+        let content: string | undefined;
+        const cached = this.cache.get(rel);
+        if (cached && Math.abs(cached.mtime - stat.mtimeMs) <= 1) {
+          content = cached.content;
+        } else {
           content = await fs.readFile(absolute, 'utf8').catch(() => '');
         }
         nextCache.set(rel, { content, mtime: stat.mtimeMs });
@@ -168,13 +186,17 @@ export class VaultService {
     return { path: rel, content, mtime: stat.mtimeMs };
   }
 
-  async write(relPath: string, content: string): Promise<WriteResult> {
+  async write(relPath: string, content: string, expectedMtime?: number): Promise<WriteResult> {
     const rel = toNotePath(relPath);
     const absolute = this.absolute(rel);
+    if (expectedMtime !== undefined) {
+      const stat = await fs.stat(absolute).catch(() => null);
+      if (stat && Math.abs(stat.mtimeMs - expectedMtime) > 1) {
+        throw new VaultConflictError(rel, stat.mtimeMs);
+      }
+    }
     await fs.mkdir(path.dirname(absolute), { recursive: true });
-    const tempPath = `${absolute}.${process.pid}.tmp`;
-    await fs.writeFile(tempPath, content, 'utf8');
-    await fs.rename(tempPath, absolute);
+    await atomicWriteFile(absolute, content);
     const stat = await fs.stat(absolute);
     this.cache.set(rel, { content, mtime: stat.mtimeMs });
     return { path: rel, mtime: stat.mtimeMs };
@@ -199,9 +221,12 @@ export class VaultService {
   async rename(oldRelPath: string, newRelPath: string): Promise<RenameResult> {
     const oldRel = toRelativePath(oldRelPath);
     const newRel = toRelativePath(newRelPath);
-    if (oldRel === newRel) return { oldPath: oldRel, newPath: newRel };
+    if (oldRel === newRel) return { oldPath: oldRel, newPath: newRel, updatedNotes: [] };
     const from = this.absolute(oldRel);
     const to = this.absolute(newRel);
+    const sourceStat = await fs.stat(from).catch(() => null);
+    if (!sourceStat) throw new Error(`"${oldRel}" does not exist in this vault.`);
+    const wasDirectory = sourceStat.isDirectory();
     const targetExists = await fs
       .stat(to)
       .then(() => true)
@@ -209,8 +234,75 @@ export class VaultService {
     if (targetExists) throw new Error(`"${newRel}" already exists in this vault.`);
     await fs.mkdir(path.dirname(to), { recursive: true });
     await fs.rename(from, to);
-    this.cache.delete(oldRel);
-    return { oldPath: oldRel, newPath: newRel };
+
+    // Rewire cache keys and the notes index to the new paths.
+    const rewire = (key: string): string =>
+      key === oldRel || (wasDirectory && key.startsWith(`${oldRel}/`))
+        ? `${newRel}${key.slice(oldRel.length)}`
+        : key;
+    for (const [key, value] of [...this.cache.entries()]) {
+      const next = rewire(key);
+      if (next !== key) {
+        this.cache.delete(key);
+        this.cache.set(next, value);
+      }
+    }
+    this.notesIndex = this.notesIndex.map((note) => {
+      const next = rewire(note.path);
+      return next === note.path ? note : { ...note, path: next, title: titleFromPath(next) };
+    });
+
+    const updatedNotes = await this.rewriteLinksAfterRename(oldRel, newRel, wasDirectory);
+    return { oldPath: oldRel, newPath: newRel, updatedNotes };
+  }
+
+  /**
+   * After a rename, rewrites wiki links in every note that referenced the old
+   * path or title so links keep resolving. Folder renames rewrite the folder
+   * prefix; note renames rewrite both `[[Folder/Old]]` and `[[Old]]` forms.
+   */
+  private async rewriteLinksAfterRename(oldRel: string, newRel: string, wasDirectory: boolean): Promise<string[]> {
+    const updated: string[] = [];
+    const oldNorm = normalizeLinkTarget(oldRel);
+    const oldTitle = normalizeLinkTarget(titleFromPath(oldRel));
+    const newFull = newRel.replace(/\.md$/i, '');
+    const newBase = newRel.split('/').pop()?.replace(/\.md$/i, '') ?? oldNorm;
+
+    for (const [notePath, entry] of [...this.cache.entries()]) {
+      const content = entry.content;
+      let changed = false;
+      const next = content.replace(/(!?)\[\[([^[\]\n]+?)\]\]/g, (whole: string, bang: string, inner: string) => {
+        const link = parseNoteLinks(`${bang}[[${inner}]]`)[0];
+        if (!link || (!link.target && !link.heading)) return whole;
+        const targetNorm = normalizeLinkTarget(link.target);
+        let replacement: string | null = null;
+        if (wasDirectory) {
+          const prefix = `${oldNorm}/`;
+          if (link.target && targetNorm.startsWith(prefix)) {
+            const depth = oldRel.split('/').length;
+            const segments = link.target.replace(/\\/g, '/').split('/');
+            replacement = `${newFull}/${segments.slice(depth).join('/')}`;
+          }
+        } else if (link.target && targetNorm === oldNorm) {
+          replacement = link.target.includes('/') ? newFull : newBase;
+        } else if (link.target && !link.target.includes('/') && targetNorm === oldTitle) {
+          replacement = newBase;
+        }
+        if (replacement === null) return whole;
+        changed = true;
+        const fragment = link.blockId ? `#^${link.blockId}` : link.heading ? `#${link.heading}` : '';
+        const alias = link.alias ? `|${link.alias}` : '';
+        return `${bang}[[${replacement}${fragment}${alias}]]`;
+      });
+      if (changed) {
+        const absolute = this.absolute(notePath);
+        await atomicWriteFile(absolute, next);
+        const stat = await fs.stat(absolute);
+        this.cache.set(notePath, { content: next, mtime: stat.mtimeMs });
+        updated.push(notePath);
+      }
+    }
+    return updated;
   }
 
   async remove(relPath: string): Promise<void> {
@@ -285,11 +377,12 @@ export class VaultService {
     return this.cache.get(relPath)?.content;
   }
 
-  /** Resolves wiki links between notes, backlinks and unlinked mentions. */
+  /** Resolves wiki links (and embeds) between notes, backlinks, embeds and unlinked mentions. */
   links(): LinkGraph {
     const outgoing: Record<string, string[]> = {};
     const backlinks: Record<string, string[]> = {};
     const mentions: Record<string, string[]> = {};
+    const embeds: Record<string, string[]> = {};
     const unresolved = new Set<string>();
 
     const index = new Map<string, string>();
@@ -298,18 +391,27 @@ export class VaultService {
       index.set(normalizeLinkTarget(withoutExt), note.path);
       const base = normalizeLinkTarget(note.title);
       if (!index.has(base)) index.set(base, note.path);
+      const content = this.cache.get(note.path)?.content;
+      if (content) {
+        for (const alias of extractAliases(content)) {
+          const key = normalizeLinkTarget(alias);
+          if (key && !index.has(key)) index.set(key, note.path);
+        }
+      }
     }
 
     for (const note of this.notesIndex) {
       const content = this.cache.get(note.path)?.content;
       if (content === undefined) continue;
-      const targets = parseWikiLinks(content);
       const resolvedTargets: string[] = [];
-      for (const target of targets) {
-        const key = normalizeLinkTarget(target);
-        const resolved = index.get(key) ?? index.get(normalizeLinkTarget(target.split('/').pop() ?? target));
+      for (const link of parseNoteLinks(content)) {
+        if (!link.target) continue; // same-note `[[#Heading]]` link
+        const key = normalizeLinkTarget(link.target);
+        const resolved = index.get(key) ?? index.get(normalizeLinkTarget(link.target.split('/').pop() ?? link.target));
         if (!resolved) {
-          unresolved.add(target);
+          if (!/\.(png|jpe?g|gif|webp|svg|pdf|mp4|webm|mp3|wav|ogg|canvas)$/i.test(link.target.trim())) {
+            unresolved.add(link.target);
+          }
           continue;
         }
         if (resolved === note.path) continue;
@@ -317,6 +419,11 @@ export class VaultService {
         const list = backlinks[resolved] ?? [];
         if (!list.includes(note.path)) list.push(note.path);
         backlinks[resolved] = list;
+        if (link.embed) {
+          const embedList = embeds[resolved] ?? [];
+          if (!embedList.includes(note.path)) embedList.push(note.path);
+          embeds[resolved] = embedList;
+        }
       }
       if (resolvedTargets.length > 0) outgoing[note.path] = resolvedTargets;
     }
@@ -339,7 +446,7 @@ export class VaultService {
       }
     }
 
-    return { outgoing, backlinks, mentions, unresolved: [...unresolved].sort() };
+    return { outgoing, backlinks, mentions, embeds, unresolved: [...unresolved].sort() };
   }
 
   /**

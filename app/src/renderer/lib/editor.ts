@@ -17,6 +17,7 @@ import { highlightSelectionMatches, searchKeymap } from '@codemirror/search';
 import { HighlightStyle, bracketMatching, indentOnInput, syntaxHighlighting } from '@codemirror/language';
 import { markdown } from '@codemirror/lang-markdown';
 import { tags } from '@lezer/highlight';
+import { vaultAutocompletion, type CompletionSources } from './autocomplete';
 import type { EditorHandle, EditorSelection } from './editor-bridge';
 
 export interface CreateEditorOptions {
@@ -28,6 +29,8 @@ export interface CreateEditorOptions {
   onChange: (doc: string) => void;
   onSelectionChange: (selection: EditorSelection) => void;
   onSave: () => void;
+  /** Note/tag sources for `[[`, `#` and callout completion. */
+  completions?: CompletionSources;
 }
 
 export interface EditorController extends EditorHandle {
@@ -167,6 +170,7 @@ export function createEditor(options: CreateEditorOptions): EditorController {
         indentWithTab,
       ]),
       markdown(),
+      ...(options.completions ? [vaultAutocompletion(options.completions)] : []),
       EditorView.lineWrapping,
       placeholder('Start writing… Markdown and [[wiki links]] are supported.'),
       themeCompartment.of([baseTheme(options.dark), syntaxHighlighting(markdownHighlight)]),

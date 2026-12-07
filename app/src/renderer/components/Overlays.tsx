@@ -30,7 +30,7 @@ export function PromptOverlay() {
             onClick={() => void submitPrompt(value)}
             disabled={!value.trim()}
           >
-            {prompt.kind === 'rename' ? 'Rename' : 'Create'}
+            {prompt.kind === 'rename' || prompt.kind === 'rename-tag' ? 'Rename' : 'Create'}
           </button>
         </>
       }
@@ -42,7 +42,13 @@ export function PromptOverlay() {
         }}
       >
         <label className="field">
-          <span className="field-label">{prompt.kind === 'new-folder' ? 'Folder name' : 'File name'}</span>
+          <span className="field-label">
+            {prompt.kind === 'new-folder'
+              ? 'Folder name'
+              : prompt.kind === 'rename-tag'
+                ? 'Tag name'
+                : 'File name'}
+          </span>
           <input
             data-autofocus
             type="text"
@@ -56,8 +62,10 @@ export function PromptOverlay() {
           />
           <span className="field-hint">
             {prompt.kind === 'rename'
-              ? 'Links to the old name are not rewritten automatically.'
-              : 'Notes are saved as Markdown (.md).'}
+              ? 'Links that point to the old name are rewritten automatically.'
+              : prompt.kind === 'rename-tag'
+                ? 'Every note using the tag is updated, including subtags.'
+                : 'Notes are saved as Markdown (.md).'}
           </span>
         </label>
       </form>

@@ -20,6 +20,6 @@
       "@shared/*": ["src/shared/*"]
     }
   },
-  "include": ["src/main", "src/preload", "src/shared", "src/**/*.test.ts", "vitest.config.ts"],
+  "include": ["src/main", "src/preload", "src/shared", "src/main/**/*.test.ts", "vitest.config.ts"],
   "exclude": ["node_modules", "dist", "release"]
 }

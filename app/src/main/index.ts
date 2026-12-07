@@ -3,13 +3,16 @@ import {
   app,
   dialog,
   ipcMain,
+  net,
   nativeTheme,
+  protocol,
   screen,
   shell,
   type IpcMainInvokeEvent,
 } from 'electron';
 import { promises as fs, watch, type FSWatcher } from 'node:fs';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { IPC, type ExportRequest, type VaultSnapshot } from '../shared/ipc';
 import type {
   AIChatRequest,
@@ -20,17 +23,25 @@ import type {
   Settings,
   ThemeMode,
 } from '../shared/types';
-import { resolveWithinRoot, sanitizeFileName, toRelativePath } from '../shared/paths';
+import { resolveWithinRoot, sanitizeFileName, toNotePath, toRelativePath } from '../shared/paths';
+import { atomicWriteFileSync } from '../shared/fsutil';
 import { AIService } from './ai-service';
 import { exportNote } from './exporter';
 import { installMenu } from './menu';
 import { SecretStore } from './secrets';
 import { SettingsStore, clampWindowState } from './settings';
+import { HistoryService } from './history';
 import { VaultService } from './vault';
 
 const devServerUrl = process.env.VITE_DEV_SERVER_URL;
+// Vault attachments are served over carbon-media://<path> so the sandboxed
+// renderer only ever sees files inside the open vault.
+protocol.registerSchemesAsPrivileged([
+  { scheme: 'carbon-media', privileges: { secure: true, standard: true, stream: true } },
+]);
 let mainWindow: BrowserWindow | null = null;
 let vault: VaultService | null = null;
+let history: HistoryService | null = null;
 let watcher: FSWatcher | null = null;
 let watchTimer: NodeJS.Timeout | null = null;
 
@@ -220,6 +231,7 @@ function startWatching(): void {
 async function openVault(vaultPath: string): Promise<VaultSnapshot> {
   const service = await VaultService.open(vaultPath);
   vault = service;
+  history = HistoryService.forVault(service.root);
   const updated = await settingsStore.update({
     lastVaultPath: service.root,
     vaults: [
@@ -343,6 +355,7 @@ function registerIpc(): void {
 
   handle(IPC.vaultClose, () => {
     vault = null;
+    history = null;
     stopWatching();
   });
 
@@ -350,9 +363,16 @@ function registerIpc(): void {
 
   handle(IPC.vaultRead, async (_event, notePath: string) => requireVault().read(notePath));
 
-  handle(IPC.vaultWrite, async (_event, notePath: string, content: string) => {
+  handle(IPC.vaultWrite, async (_event, notePath: string, content: string, expectedMtime?: number) => {
     if (typeof content !== 'string') throw new Error('Note content must be text.');
-    return requireVault().write(notePath, content);
+    const service = requireVault();
+    const rel = toNotePath(notePath);
+    // Snapshot the pre-write state so the change can be rolled back later.
+    const previous = service.getContent(rel) ?? (await service.read(rel).catch(() => null))?.content;
+    if (previous !== undefined && previous !== content && history) {
+      await history.snapshot(rel, previous).catch((error) => console.warn('[history] snapshot failed:', error));
+    }
+    return service.write(rel, content, typeof expectedMtime === 'number' ? expectedMtime : undefined);
   });
 
   handle(IPC.vaultCreateNote, async (_event, notePath: string, content?: string) => {
@@ -365,16 +385,33 @@ function registerIpc(): void {
   });
 
   handle(IPC.vaultRename, async (_event, oldPath: string, newPath: string) => {
-    return requireVault().rename(oldPath, newPath);
+    const service = requireVault();
+    const oldRel = toRelativePath(oldPath);
+    const result = await service.rename(oldPath, newPath);
+    if (history) await history.renamePath(oldRel, result.newPath).catch((error) => console.warn('[history] rename failed:', error));
+    return result;
   });
 
   handle(IPC.vaultDelete, async (_event, target: string) => {
     const service = requireVault();
+    const rel = toRelativePath(target);
+    // Snapshot every note that is about to disappear so it can be restored.
+    if (history) {
+      const victims = service.notes.filter(
+        (note) => note.path === rel || note.path === `${rel}.md` || note.path.startsWith(`${rel}/`),
+      );
+      for (const victim of victims) {
+        const content = service.getContent(victim.path);
+        if (content !== undefined) {
+          await history.snapshot(victim.path, content).catch((error) => console.warn('[history] snapshot failed:', error));
+        }
+      }
+    }
     const absolute = resolveWithinRoot(service.root, target);
     try {
       await shell.trashItem(absolute);
     } catch {
-      await service.remove(toRelativePath(target));
+      await service.remove(rel);
     }
   });
 
@@ -387,6 +424,43 @@ function registerIpc(): void {
   });
 
   handle(IPC.vaultLinks, () => requireVault().links());
+
+  /* Version history (file recovery) */
+
+  handle(IPC.historyList, (_event, notePath: string) => {
+    if (!history) return [];
+    return history.list(toRelativePath(notePath));
+  });
+
+  handle(IPC.historyRead, (_event, notePath: string, versionId: string) => {
+    if (!history) return null;
+    return history.read(toRelativePath(notePath), versionId);
+  });
+
+  handle(IPC.historyRestore, async (_event, notePath: string, versionId: string) => {
+    const service = requireVault();
+    if (!history) throw new Error('History is unavailable.');
+    const rel = toNotePath(notePath);
+    const current = service.getContent(rel) ?? (await service.read(rel)).content;
+    const version = await history.read(rel, versionId);
+    if (version === null) throw new Error('That version could not be found.');
+    if (current !== version) await history.snapshot(rel, current);
+    return service.write(rel, version);
+  });
+
+  // Synchronous flush used by the renderer's beforeunload handler. Writes the
+  // note atomically without touching the vault index; the app is quitting.
+  ipcMain.on(IPC.vaultWriteSync, (event, notePath, content) => {
+    try {
+      const service = requireVault();
+      if (typeof content !== 'string') throw new Error('Note content must be text.');
+      atomicWriteFileSync(resolveWithinRoot(service.root, toNotePath(notePath)), content);
+      event.returnValue = true;
+    } catch (error) {
+      console.warn('[vault] synchronous flush failed:', error);
+      event.returnValue = false;
+    }
+  });
 
   handle(IPC.vaultImport, async () => {
     const service = requireVault();
@@ -439,6 +513,25 @@ if (!gotLock) {
   app.setAppUserModelId('com.carbon.app');
 
   app.whenReady().then(async () => {
+    // Serve files only from inside the open vault.
+    protocol.handle('carbon-media', async (request) => {
+      const service = vault;
+      if (!service) return new Response('No vault is open.', { status: 404 });
+      let pathname = decodeURIComponent(new URL(request.url).pathname);
+      if (process.platform === 'win32' && /^\/[a-zA-Z]:/.test(pathname)) pathname = pathname.slice(1);
+      const absolute = path.resolve(service.root, `.${pathname}`).replace(/\\/g, '/');
+      const root = service.root.replace(/\\/g, '/');
+      const absoluteLower = absolute.toLowerCase();
+      if (absoluteLower !== root.toLowerCase() && !absoluteLower.startsWith(`${root.toLowerCase()}/`)) {
+        return new Response('Forbidden', { status: 403 });
+      }
+      try {
+        return await net.fetch(pathToFileURL(absolute).toString());
+      } catch {
+        return new Response('Not found', { status: 404 });
+      }
+    });
+
     const settings = await settingsStore.load();
     nativeTheme.themeSource = settings.theme;
     await secretStore.status();
